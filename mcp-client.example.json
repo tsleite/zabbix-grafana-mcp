@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "zabbix": {
+      "type": "http",
+      "url": "https://mcp.exemplo.local:8443/mcp",
+      "headers": {
+        "Authorization": "Bearer ${ZABBIX_API_TOKEN}"
+      }
+    },
+    "grafana": {
+      "type": "http",
+      "url": "https://grafana-mcp.exemplo.local:8443/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_GRAFANA_SERVER_TOKEN}"
+      }
+    }
+  }
+}

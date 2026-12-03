@@ -1,0 +1,35 @@
+# Grafana MCP server - Streamable HTTP, somente leitura, TLS no próprio servidor.
+# Uso:
+#   cp config/grafana-mcp.env.example config/grafana-mcp.env && chmod 600 config/grafana-mcp.env
+#   docker compose -f config/docker-compose.grafana-mcp.yml up -d
+
+services:
+  grafana-mcp:
+    # Fixe uma versão testada em produção (ex.: grafana/mcp-grafana:<tag>)
+    image: grafana/mcp-grafana:latest
+    container_name: grafana-mcp
+    restart: unless-stopped
+    env_file: ./grafana-mcp.env
+    command:
+      - "-t"
+      - "streamable-http"
+      - "--address"
+      - "0.0.0.0:8443"
+      # Validação do header Host: sem isso, só nomes de loopback são aceitos (403)
+      - "--allowed-hosts"
+      - "grafana-mcp.exemplo.local:8443"
+      - "--server.tls-cert-file"
+      - "/certs/server.crt"
+      - "--server.tls-key-file"
+      - "/certs/server.key"
+      - "--disable-write"
+    ports:
+      # Publique só na interface interna
+      - "10.0.10.5:8443:8443"
+    volumes:
+      - ./certs:/certs:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

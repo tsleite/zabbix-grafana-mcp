@@ -1,0 +1,7 @@
+# Segredos e certificados nunca vão para o repositório
+config/grafana-mcp.env
+config/certs/
+*.key
+*.pem
+*.crt
+.env
