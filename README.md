@@ -1,84 +1,84 @@
 # zabbix-grafana-mcp
 
-**Agentes de IA na operação de Zabbix 8.0 e Grafana, com os MCP servers oficiais e segurança desde o primeiro dia.**
+Configurações e notas de laboratório para expor o Zabbix 8.0 e o Grafana a agentes (LLM) usando os MCP servers oficiais dos dois projetos, com o mínimo de permissão possível.
 
-> **EN —** A hands-on guide to connecting AI agents to Zabbix 8.0 and Grafana through their official MCP servers: least-privilege tokens, read-only profiles, TLS, IP allowlists, and ready-to-use operational runbooks (triage, correlation, maintenance windows). Docs in Brazilian Portuguese; configs and scripts are language-neutral.
+English: configs and lab notes for exposing Zabbix 8.0 and Grafana to LLM agents through their official MCP servers, least privilege first. Docs are in Portuguese; configs and the script are self-explanatory.
 
----
+## Contexto
 
-## Por que isso importa
+O Zabbix 8.0 trouxe o `zabbix_mcp_server` e a Grafana Labs mantém o `mcp-grafana`. Os dois funcionam bem, mas os padrões são permissivos para produção: o MCP do Zabbix escuta em `0.0.0.0` sem TLS, qualquer tool que não casa com uma regra é liberada, e o do Grafana sobe aberto se você esquecer o token de chamador.
 
-O Zabbix 8.0 passou a trazer um **MCP server oficial** (`zabbix_mcp_server`), e a Grafana Labs mantém o **`mcp-grafana`**. Com os dois, um agente de IA consegue consultar problemas, hosts, triggers, histórico, dashboards, Prometheus e Loki, e também **agir**: reconhecer problemas, mudar severidade, abrir janela de manutenção.
+Montei este repositório para ter um ponto de partida seguro antes de ligar os dois em qualquer ambiente que importe.
 
-Isso reduz o tempo de triagem. Também abre uma porta nova para o seu ambiente. Este guia mostra como ligar os dois **sem entregar a chave da casa**.
+## Conteúdo
 
-## O que tem aqui
-
-| Caminho | Conteúdo |
-|---|---|
-| [`docs/01-zabbix-mcp-server.md`](docs/01-zabbix-mcp-server.md) | Instalação no Rocky Linux 9, configuração, TLS, systemd e teste |
-| [`docs/02-grafana-mcp.md`](docs/02-grafana-mcp.md) | Service account com privilégio mínimo, Docker, modo somente leitura |
-| [`docs/03-seguranca.md`](docs/03-seguranca.md) | Modelo de ameaça e checklist de hardening |
-| [`docs/04-runbooks.md`](docs/04-runbooks.md) | Prompts de operação prontos: triagem, correlação, manutenção, revisão de triggers |
-| [`config/`](config/) | Perfis `zabbix_mcp_server.readonly.conf` e `.operator.conf`, `docker-compose` do Grafana MCP, exemplo de cliente MCP |
-| [`scripts/check-zabbix-mcp.sh`](scripts/check-zabbix-mcp.sh) | Valida conectividade, token, AllowedIP e lista as tools expostas |
+```
+config/
+  zabbix_mcp_server.readonly.conf   perfil só leitura (ponto de partida)
+  zabbix_mcp_server.operator.conf   leitura + ack/comentário/severidade, sem ações irreversíveis
+  docker-compose.grafana-mcp.yml    mcp-grafana em streamable-http, TLS e --disable-write
+  grafana-mcp.env.example
+  mcp-client.example.json
+docs/
+  01-zabbix-mcp-server.md           instalação no Rocky 9, papel/token, parâmetros, teste
+  02-grafana-mcp.md                 service account, Docker, flags que importam
+  03-seguranca.md                   ameaças e checklist
+  04-runbooks.md                    prompts de triagem e operação
+scripts/
+  check-zabbix-mcp.sh               testa conexão/token/AllowedIP e lista as tools expostas
+```
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    A[Cliente MCP<br/>agente de IA] -- "HTTPS + Bearer (token Zabbix)" --> Z[zabbix_mcp_server<br/>:8443/mcp]
-    A -- "HTTPS + Bearer (MCP_GRAFANA_SERVER_TOKEN)" --> G[mcp-grafana<br/>:8000/mcp]
-    Z -- "JSON-RPC<br/>api_jsonrpc.php" --> ZF[Zabbix frontend / API]
-    G -- "HTTP API<br/>service account" --> GF[Grafana]
+    A[Cliente MCP] -- "HTTPS + token Zabbix" --> Z[zabbix_mcp_server :8443/mcp]
+    A -- "HTTPS + MCP_GRAFANA_SERVER_TOKEN" --> G[mcp-grafana :8443/mcp]
+    Z -- "api_jsonrpc.php" --> ZF[Zabbix API]
+    G -- "service account" --> GF[Grafana]
     GF --> P[(Prometheus / Loki / Zabbix datasource)]
 ```
 
-Pontos-chave do desenho:
+Três decisões guiam o resto:
 
-- **O agente fala só com os MCP servers.** O frontend do Zabbix e a API do Grafana não devem ser alcançáveis pelo agente, senão ele contorna os controles do MCP.
-- **Cada pessoa usa o próprio token.** No Zabbix, as permissões e o audit log são do dono do token.
-- **Escrita é exceção.** O perfil padrão deste guia é somente leitura. O perfil "operador" libera apenas ações reversíveis.
+- O agente só enxerga os MCP servers. Frontend do Zabbix e API do Grafana ficam fora do alcance dele; se ele puder chamar a API direto, as regras do MCP não valem nada.
+- Um token por pessoa ou agente. No Zabbix a permissão e o audit log são do dono do token, não do MCP.
+- Leitura por padrão. Escrita só no perfil operador e só com aprovação no cliente.
 
-## Início rápido (15 minutos)
+## Uso rápido
 
 ```bash
-# 1. Zabbix MCP server (Rocky Linux 9, repositório oficial do Zabbix 8.0 já configurado)
+# Zabbix MCP server (Rocky 9 com o repo oficial do Zabbix 8.0)
 sudo dnf install -y zabbix-mcp-server
 sudo cp config/zabbix_mcp_server.readonly.conf /etc/zabbix/zabbix_mcp_server.conf
-sudo vi /etc/zabbix/zabbix_mcp_server.conf        # FrontendURL, AllowedIP, TLS
-sudo zabbix_mcp_server -c /etc/zabbix/zabbix_mcp_server.conf -T   # valida a config
+sudo vi /etc/zabbix/zabbix_mcp_server.conf      # FrontendURL, AllowedIP, ListenIP, TLS
+sudo zabbix_mcp_server -c /etc/zabbix/zabbix_mcp_server.conf -T
 sudo systemctl enable --now zabbix-mcp-server
 
-# 2. Teste ponta a ponta
-export ZABBIX_API_TOKEN='...'   # token de um usuário com papel somente leitura
-bash scripts/check-zabbix-mcp.sh https://mcp.exemplo.local:8443/mcp
+export ZABBIX_API_TOKEN='...'
+bash scripts/check-zabbix-mcp.sh https://mcp.exemplo.local:8443/mcp --expect-readonly
 
-# 3. Grafana MCP (somente leitura, Streamable HTTP)
-cp config/grafana-mcp.env.example config/grafana-mcp.env   # preencha os tokens
+# Grafana MCP
+cp config/grafana-mcp.env.example config/grafana-mcp.env && chmod 600 config/grafana-mcp.env
 docker compose -f config/docker-compose.grafana-mcp.yml up -d
 ```
 
-Depois, aponte seu cliente MCP para os dois endpoints usando [`config/mcp-client.example.json`](config/mcp-client.example.json).
+O `--expect-readonly` faz o script sair com código 3 se aparecer qualquer tool de escrita. Dá para usar em pipeline depois de mudar a config.
 
-## O que o agente consegue fazer
+## O que cada um expõe
 
-**Zabbix (MCP oficial, 8.0)**
-- Ler: host groups, template groups, hosts, templates, triggers, problemas, manutenções. Itens, LLD, interfaces, macros e histórico vêm **negados por padrão** porque podem expor credenciais.
-- Escrever: reconhecer, comentar, mudar severidade, suprimir ou fechar problemas; criar, alterar e remover manutenções.
+Zabbix 8.0: leitura de host groups, templates, hosts, triggers, problemas e manutenções; ack, comentário, severidade, supressão e fechamento de problemas; CRUD de manutenção. `item_get`, `lld_get`, `interface_get`, `macro_get` e `history_get` já vêm negados no arquivo oficial porque podem carregar credencial.
 
-**Grafana (`mcp-grafana`)**
-- Dashboards (busca, resumo), datasources, consultas Prometheus e Loki, alertas, incidentes, OnCall, anotações e mais.
-- `--disable-write` remove todas as tools de escrita.
+Grafana: dashboards, datasources, Prometheus, Loki, alertas, incidentes, OnCall, anotações. `--disable-write` tira todas as tools de escrita.
+
+## Status
+
+As configs seguem a documentação oficial do Zabbix 8.0 e do mcp-grafana. O script foi testado contra um endpoint MCP simulado (JSON e SSE). Se algo não bater no seu ambiente, abra uma issue com a versão e o erro.
 
 ## Licença
 
-[MIT](LICENSE). Use, adapte e contribua.
-
-## Contribua
-
-Encontrou um caso de uso de operação que vale virar runbook? Abra uma issue ou um PR.
+MIT
 
 ---
 
-Mantido por **Tiago Silva Leite** · [LinkedIn](https://www.linkedin.com/in/tsleite35) · [Medium](https://medium.com/@tsleite35) · [GitHub](https://github.com/tsleite)
+Tiago Silva Leite · [LinkedIn](https://www.linkedin.com/in/tsleite35) · [Medium](https://medium.com/@tsleite35)
