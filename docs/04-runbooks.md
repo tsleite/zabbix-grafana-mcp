@@ -1,16 +1,14 @@
 # 04 · Runbooks: prompts de operação prontos
 
-Prompts testáveis para o dia a dia do NOC e do time de SRE. Copie, ajuste os nomes de grupos e hosts e use em qualquer cliente MCP conectado aos dois servidores deste guia.
+Prompts para o dia a dia de NOC/SRE. Ajuste grupos e hosts para o seu ambiente.
 
-Os prompts 1, 2, 5, 6 e 7 funcionam com o perfil **somente leitura**. Os prompts 3 e 4 exigem o perfil **operador**.
+1, 2, 5, 6 e 7 rodam no perfil de leitura. 3 e 4 precisam do perfil operador.
 
-Boas práticas para todos:
+Em todos:
 
-- **Peça a fonte.** Exija que a resposta cite o ID do evento, o host e o painel consultado. Resposta sem evidência não vai para o chamado.
-- **Delimite.** Sempre informe grupo, severidade mínima e janela de tempo. O MCP do Zabbix não pagina: filtro amplo = resposta truncada.
-- **Escrita só com aprovação.** Nos prompts que alteram algo, a ação deve aparecer para você confirmar.
-
----
+- Peça a fonte: eventid, host e painel consultado. Sem evidência, não vai para o chamado.
+- Delimite grupo, severidade e janela. O MCP do Zabbix não pagina; filtro amplo volta truncado.
+- Escrita só com aprovação no cliente.
 
 ## 1. Triagem do turno
 
@@ -86,6 +84,4 @@ apenas *_get de hostgroup, templategroup, host, template, trigger, problem,
 maintenance). Aponte qualquer tool a mais.
 ```
 
----
-
-Tem um runbook que funciona no seu ambiente? Abra um PR com o prompt, o perfil necessário (leitura/operador) e um exemplo de saída sanitizado.
+PRs com outros runbooks são bem-vindos: prompt, perfil necessário e um exemplo de saída sanitizado.

@@ -1,8 +1,8 @@
 # 01 · Zabbix MCP server (Zabbix 8.0)
 
-O `zabbix_mcp_server` é um processo novo do Zabbix 8.0. Ele recebe requisições MCP de um agente de IA e as traduz em chamadas à API do Zabbix. É **stateless**: não guarda sessão e não armazena o token, apenas o repassa ao Zabbix em cada chamada.
+O `zabbix_mcp_server` é um processo novo no Zabbix 8.0. Recebe requisições MCP e traduz para chamadas na API. É stateless: não guarda sessão nem o token, só repassa o token ao Zabbix a cada chamada.
 
-> A compatibilidade é suportada oficialmente apenas com a **mesma versão** do Zabbix. Use o MCP server 8.0 com Zabbix 8.0.
+Suporte oficial só com a mesma versão do Zabbix: MCP server 8.0 com Zabbix 8.0.
 
 ## 1. Pré-requisitos
 
@@ -10,8 +10,8 @@ O `zabbix_mcp_server` é um processo novo do Zabbix 8.0. Ele recebe requisiçõe
 |---|---|
 | SO | Rocky Linux 9 (ou outro suportado pelo repositório oficial) |
 | Zabbix | 8.0, com o repositório oficial configurado (ver [zabbix.com/download](https://www.zabbix.com/download)) |
-| Rede | O host do MCP server alcança `https://<zabbix>/api_jsonrpc.php`; os clientes MCP alcançam a porta do MCP server (padrão **8443**) |
-| Usuário Zabbix | Um usuário **por pessoa ou agente**, com papel de privilégio mínimo e token de API com validade |
+| Rede | O host do MCP server alcança `https://<zabbix>/api_jsonrpc.php`; os clientes MCP alcançam a porta do MCP server (padrão 8443) |
+| Usuário Zabbix | Um usuário por pessoa ou agente, com papel de privilégio mínimo e token de API com validade |
 
 ## 2. Usuário, papel e token (privilégio mínimo)
 
@@ -21,11 +21,11 @@ No frontend do Zabbix:
    - User type: *User*.
    - Acesso à API: habilitado. Em **API methods**, use *Allow list* com apenas os métodos de leitura que você vai expor (`hostgroup.get`, `templategroup.get`, `host.get`, `template.get`, `trigger.get`, `problem.get`, `maintenance.get`).
    - Para o perfil operador, acrescente `event.acknowledge` (e `maintenance.update` se o agente puder ajustar janelas de manutenção existentes).
-2. **Users → User groups**: crie `mcp-agentes` com permissão **Read** apenas nos host groups que o agente precisa ver.
+2. **Users → User groups**: crie `mcp-agentes` com permissão Read apenas nos host groups que o agente precisa ver.
 3. **Users → Users**: crie `mcp.<nome>` com o papel e o grupo acima.
-4. **Users → API tokens → Create API token**: defina **data de expiração** (sugestão: 30 a 90 dias) e guarde o token num cofre.
+4. **Users → API tokens → Create API token**: defina data de expiração (sugestão: 30 a 90 dias) e guarde o token num cofre.
 
-Por que isso importa: o MCP server **não cria permissões**. Quem decide o que o agente vê e faz é o Zabbix, pelo token. As regras `AllowTool`/`DenyTool` só escondem tools; elas não reduzem o que o token pode fazer na API.
+Importante: o MCP server não cria permissões. Quem decide o que o agente vê e faz é o Zabbix, pelo token. `AllowTool`/`DenyTool` só escondem tools; não reduzem o que o token pode fazer na API.
 
 ## 3. Instalação
 
@@ -57,10 +57,10 @@ Use um dos perfis deste repositório como ponto de partida:
 
 | Perfil | Arquivo | Para quê |
 |---|---|---|
-| Leitura | [`config/zabbix_mcp_server.readonly.conf`](../config/zabbix_mcp_server.readonly.conf) | Triagem, investigação, relatórios. **Recomendado para começar.** |
+| Leitura | [`config/zabbix_mcp_server.readonly.conf`](../config/zabbix_mcp_server.readonly.conf) | Triagem, investigação, relatórios. Comece por ele. |
 | Operador | [`config/zabbix_mcp_server.operator.conf`](../config/zabbix_mcp_server.operator.conf) | Reconhecer/comentar problemas e gerenciar manutenção, sem ações irreversíveis |
 
-Parâmetros que você **precisa** revisar:
+Parâmetros para revisar sempre:
 
 | Parâmetro | Valor sugerido | Observação |
 |---|---|---|
@@ -79,7 +79,7 @@ Valores aceitam variáveis de ambiente no formato `${NOME}`.
 
 ### Regras de tools
 
-`AllowTool`, `DenyTool`, `AllowToolRegexp` e `DenyToolRegexp` formam **uma única lista, avaliada em ordem; a primeira regra que casar decide**. Tool que não casa com nenhuma regra é **permitida**. Por isso os perfis deste repositório terminam com uma regra "nega tudo":
+`AllowTool`, `DenyTool`, `AllowToolRegexp` e `DenyToolRegexp` formam uma lista única, avaliada em ordem; a primeira regra que casar decide. Tool que não casa com nenhuma regra é permitida. Por isso os dois perfis terminam com um "nega tudo":
 
 ```ini
 AllowToolRegexp=^(hostgroup|templategroup|host|template|trigger|problem|maintenance)_get$
@@ -121,13 +121,13 @@ curl -sS https://mcp.exemplo.local:8443/mcp \
 | HTTP | Significado |
 |---|---|
 | 200 | Alcançável, token aceito; a resposta lista as tools expostas |
-| 400 | O header `Accept` não tem `application/json` **e** `text/event-stream` |
+| 400 | O header `Accept` não tem `application/json` e `text/event-stream` |
 | 401 | Header `Authorization` ausente |
 | 403 | O IP do cliente não está em `AllowedIP` |
 
 ## 6. Conectar o cliente MCP
 
-Qualquer cliente com suporte a **Streamable HTTP**:
+Qualquer cliente com suporte a Streamable HTTP:
 
 | Configuração | Valor |
 |---|---|
@@ -139,15 +139,15 @@ Exemplo em [`config/mcp-client.example.json`](../config/mcp-client.example.json)
 
 ## 7. Aprovação de mudanças
 
-Se o cliente MCP suporta **form elicitation**, toda escrita é mostrada ao usuário e só é aplicada após confirmação; a aprovação vale por 5 minutos e só para aquela mudança. **Se o cliente não suporta, a mudança é aplicada na hora.** Nesse caso, use o perfil somente leitura.
+Se o cliente MCP suporta form elicitation, toda escrita é mostrada ao usuário e só é aplicada após confirmação; a aprovação vale por 5 minutos e só para aquela mudança. Se o cliente não suporta, a mudança é aplicada na hora. Nesse caso, fique no perfil de leitura.
 
-## 8. Limites que você precisa conhecer
+## 8. Limites
 
-- `history_get` aceita janela de **no máximo 7 dias**, começando há no máximo 7 dias. O `type` precisa bater com o tipo de valor do item; tipo errado devolve vazio, indistinguível de "sem dados".
-- Respostas de leitura param no `limit` (padrão 100, máximo 1000) ou no `MaxResponseSize`, o que vier antes. **Não há paginação**: refine o filtro.
-- **Não há rate limiting.** Um agente em loop gera carga real na API.
+- `history_get` aceita janela de no máximo 7 dias, começando há no máximo 7 dias. O `type` precisa bater com o tipo de valor do item; tipo errado devolve vazio, indistinguível de "sem dados".
+- Respostas de leitura param no `limit` (padrão 100, máximo 1000) ou no `MaxResponseSize`, o que vier antes. Não há paginação: refine o filtro.
+- Não há rate limiting. Um agente em loop gera carga real na API.
 - Problemas não podem ser criados nem apagados pelo MCP; só atualizados.
-- `maintenance_update` **substitui** listas (`hostids`, `groupids`, `timeperiods`), não acrescenta.
+- `maintenance_update` substitui listas (`hostids`, `groupids`, `timeperiods`), não acrescenta.
 - `maintenance_delete` é a única operação irreversível. Negue-a.
 
-Referência: [Zabbix 8.0 — MCP server](https://www.zabbix.com/documentation/8.0/en/manual/concepts/mcp_server) · [Parâmetros](https://www.zabbix.com/documentation/8.0/en/manual/concepts/mcp_server/mcp_server_params) · [Tools e resources](https://www.zabbix.com/documentation/8.0/en/manual/concepts/mcp_server/tools)
+Referências: [MCP server](https://www.zabbix.com/documentation/8.0/en/manual/concepts/mcp_server) · [Parâmetros](https://www.zabbix.com/documentation/8.0/en/manual/concepts/mcp_server/mcp_server_params) · [Tools e resources](https://www.zabbix.com/documentation/8.0/en/manual/concepts/mcp_server/tools)
